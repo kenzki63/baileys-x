@@ -1,18 +1,19 @@
 <div align="center">
 
-# @qwerty-xcv/baileys
+# baileys-x
 
 A WebSocket-based library for interacting with WhatsApp Web — a fork of
 [Baileys](https://github.com/WhiskeySockets/Baileys) with additional socket layers
 (Communities, Interop, Privacy, GraphQL) and helpers for special message types
 such as payments, products, albums, events, poll results, and order messages.
 
-[![npm version](https://img.shields.io/npm/v/@qwerty-xcv/baileys.svg)](https://www.npmjs.com/package/@qwerty-xcv/baileys)
+This is the maintained `baileys-x` fork used by Dread Unit. The new home is
+[github.com/kenzki63/baileys-x](https://github.com/kenzki63/baileys-x).
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Downloads](https://img.shields.io/npm/dm/@qwerty-xcv/baileys.svg)](https://www.npmjs.com/package/@qwerty-xcv/baileys)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 
-[Donation](https://www.zeppeli.my.id) · [API Reference](docs/API.md)
+[Source repository](https://github.com/kenzki63/baileys-x)
 
 </div>
 
@@ -33,6 +34,7 @@ such as payments, products, albums, events, poll results, and order messages.
   - [Generic Send / Relay](#generic-send--relay)
   - [Simple Senders](#simple-senders)
   - [Special Message Types](#special-message-types)
+- [Baileys-X Extensions](#baileys-x-extensions)
 - [Events](#events)
 - [Examples](#examples)
 - [Known Limitations](#known-limitations)
@@ -50,7 +52,7 @@ such as payments, products, albums, events, poll results, and order messages.
 ## Installation
 
 ```bash
-npm install @qwerty-xcv/baileys
+npm install github:kenzki63/baileys-x
 ```
 
 You can also add it to your package manifest as `baileys` or `@whiskeysockets/baileys`:
@@ -58,23 +60,27 @@ You can also add it to your package manifest as `baileys` or `@whiskeysockets/ba
 ```json
 {
   "dependencies": {
-    "@qwerty-xcv/baileys": "github:XazepysK/wbails"
+    "baileys-x": "github:kenzki63/baileys-x"
   }
 }
 ```
 
 ```js
-import makeWASocket from '@qwerty-xcv/baileys'
+import makeWASocket from 'baileys-x'
 // or with CommonJS:
-const { default: makeWASocket } = require('@qwerty-xcv/baileys')
+const { default: makeWASocket } = require('baileys-x')
 ```
+
+The CommonJS entry point is provided by the included compatibility shim. Node
+20.19+ can load the ESM package graph synchronously, so existing CommonJS bots
+do not need a second Node installation or a separate Baileys package.
 
 ## Quick Start
 
 ### Login with QR Code
 
 ```js
-import makeWASocket, { Browsers, useMultiFileAuthState } from '@qwerty-xcv/baileys'
+import makeWASocket, { Browsers, useMultiFileAuthState } from 'baileys-x'
 
 const { state, saveCreds } = await useMultiFileAuthState('auth_info')
 
@@ -90,7 +96,7 @@ client.ev.on('creds.update', saveCreds)
 ### Login with Pairing Code
 
 ```js
-import makeWASocket, { Browsers, fetchLatestWAWebVersion, useMultiFileAuthState } from '@qwerty-xcv/baileys'
+import makeWASocket, { Browsers, fetchLatestWAWebVersion, useMultiFileAuthState } from 'baileys-x'
 
 const { state, saveCreds } = await useMultiFileAuthState('auth_info')
 const { version } = await fetchLatestWAWebVersion()
@@ -119,7 +125,7 @@ if (!client.authState?.creds?.registered) {
 which Baileys does not persist automatically by default.
 
 ```js
-import makeWASocket, { makeInMemoryStore } from '@qwerty-xcv/baileys'
+import makeWASocket, { makeInMemoryStore } from 'baileys-x'
 import pino from 'pino'
 
 const store = makeInMemoryStore({
@@ -246,6 +252,68 @@ await client.sendMessageMembers(jid, { extendedTextMessage: { text: 'Announcemen
 > Fields such as `sender` and `participant: true` in the second argument of
 > `sendMessage` or `relayMessage` are used to provide group-participant context.
 > See the [API Reference](docs/API.md) for details on each socket layer.
+
+## Baileys-X Extensions
+
+This fork contains the additional socket and compatibility work used by Dread
+Unit while preserving the standard Baileys send and event APIs.
+
+### Rich menus and compatibility relays
+
+Rich menus use the native AIRich envelope and can replay a type-14 edit for
+clients that initially show a Download prompt:
+
+```js
+const generated = await client.richMenu(jid, {
+  header: { title: 'Command Menu' },
+  body: {
+    title: 'Choose an action',
+    buttons: [
+      { id: 'ping', label: 'Ping' },
+      { id: 'help', label: 'Help' }
+    ]
+  }
+})
+
+await client.relayMessage(jid, generated.message, {
+  messageId: generated.key.id,
+  renderRichResponse: true,
+  repeatRichEdit: true
+})
+```
+
+`relayRichMessage()` and `repeatRichEdit()` are also available for callers
+that need direct control over the rich envelope and its compatibility replay.
+
+Legacy location-button messages are preserved during serialization so their
+location header and floating buttons are not rewritten into an incompatible
+interactive payload.
+
+### Relay controls
+
+```js
+await client.relayMessage(jid, message, {
+  messageId,
+  isSecret: true,
+  antiSelf: true,
+  useCachedGroupMetadata: true
+})
+```
+
+`antiSelf` removes the sender's own devices from group fan-out. `isSecret`
+controls private fan-out behavior, and group metadata caching avoids repeated
+metadata lookups.
+
+### Additional socket layers
+
+- `groupFetchAllParticipating()` for active group discovery.
+- Newsletter metadata, follow, unfollow, mute, and subscription helpers.
+- Group/member messaging and extended message helpers.
+- Dread feature helpers exported from `lib/dread-features.js`.
+- Expanded WAProto exports and binary-node utilities.
+
+No newsletter is followed automatically during pairing or reconnect. Follow
+operations occur only when the caller explicitly invokes the relevant method.
 
 ## Events
 
