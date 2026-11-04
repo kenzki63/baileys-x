@@ -1,169 +1,327 @@
-# Dreamguy Dread Fork
+<div align="center">
 
-This is the Baileys fork used by Dread Unit. It is distributed from GitHub and
-does not require `@vansnowi/baileys`.
+# @qwerty-xcv/baileys
+
+A WebSocket-based library for interacting with WhatsApp Web — a fork of
+[Baileys](https://github.com/WhiskeySockets/Baileys) with additional socket layers
+(Communities, Interop, Privacy, GraphQL) and helpers for special message types
+such as payments, products, albums, events, poll results, and order messages.
+
+[![npm version](https://img.shields.io/npm/v/@qwerty-xcv/baileys.svg)](https://www.npmjs.com/package/@qwerty-xcv/baileys)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Downloads](https://img.shields.io/npm/dm/@qwerty-xcv/baileys.svg)](https://www.npmjs.com/package/@qwerty-xcv/baileys)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
+
+[Donation](https://www.zeppeli.my.id) · [API Reference](docs/API.md)
+
+</div>
+
+---
+
+> **Not affiliated with WhatsApp or Meta.** Using this library may violate
+> WhatsApp's Terms of Service. Use it at your own risk, and do not use it for spam.
+
+## Table of Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+  - [Login with QR Code](#login-with-qr-code)
+  - [Login with Pairing Code](#login-with-pairing-code)
+- [Store](#store)
+- [Sending Messages](#sending-messages)
+  - [Generic Send / Relay](#generic-send--relay)
+  - [Simple Senders](#simple-senders)
+  - [Special Message Types](#special-message-types)
+- [Events](#events)
+- [Examples](#examples)
+- [Known Limitations](#known-limitations)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Requirements
 
-- Node.js 20 or newer
-- A WhatsApp account that can link companion devices
-- A persistent folder for the multi-file auth state
+- Node.js **>= 20**
+- Optional peer dependencies depending on the features you use:
+  - `sharp` or `jimp` for image processing
+  - `link-preview-js` for link previews
+  - `audio-decode` for audio waveform handling
 
 ## Installation
 
-Install the fork from its GitHub repository:
-
-```text
-npm install github:kenzki63/baileys-x
+```bash
+npm install @qwerty-xcv/baileys
 ```
 
-Or use the GitHub repository URL directly in `package.json`:
+You can also add it to your package manifest as `baileys` or `@whiskeysockets/baileys`:
 
 ```json
 {
   "dependencies": {
-    "@kentsuki/baileys": "github:kenzki63/baileys-x"
+    "@qwerty-xcv/baileys": "github:XazepysK/wbails"
   }
 }
 ```
 
-`kenzki63/baileys-x` is the GitHub repository name, not an npm package name.
-After installation, import it using the package name declared in this fork:
-`@kentsuki/baileys`.
+```js
+import makeWASocket from '@qwerty-xcv/baileys'
+// or with CommonJS:
+const { default: makeWASocket } = require('@qwerty-xcv/baileys')
+```
 
-Do not create a second WhatsApp socket for Dread helpers. They are attached to
-the socket returned by the fork's default export.
+## Quick Start
 
-## Pairing
-
-Use a fresh random pairing code by omitting the second argument:
+### Login with QR Code
 
 ```js
-const {
-  default: makeWASocket,
-  useMultiFileAuthState,
-  fetchLatestWaWebVersion,
-} = require("@kentsuki/baileys");
-const { state, saveCreds } = await useMultiFileAuthState("./sessions/1234567890");
-const { version } = await fetchLatestWaWebVersion();
+import makeWASocket, { Browsers, useMultiFileAuthState } from '@qwerty-xcv/baileys'
 
-const sock = makeWASocket({
-  auth: state,
-  markOnlineOnConnect: false,
+const { state, saveCreds } = await useMultiFileAuthState('auth_info')
+
+const client = makeWASocket({
+  browser: Browsers.ubuntu('Chrome'),
+  printQRInTerminal: true,
+  auth: state
+})
+
+client.ev.on('creds.update', saveCreds)
+```
+
+### Login with Pairing Code
+
+```js
+import makeWASocket, { Browsers, fetchLatestWAWebVersion, useMultiFileAuthState } from '@qwerty-xcv/baileys'
+
+const { state, saveCreds } = await useMultiFileAuthState('auth_info')
+const { version } = await fetchLatestWAWebVersion()
+
+const client = makeWASocket({
+  browser: Browsers.ubuntu('Chrome'),
+  printQRInTerminal: false,
   version,
-});
+  auth: state
+})
 
-sock.ev.on("creds.update", saveCreds);
+client.ev.on('creds.update', saveCreds)
 
-const code = await sock.requestPairingCode("1234567890");
-console.log(code);
+if (!client.authState?.creds?.registered) {
+  const phoneNumber = '628XXXXXXXXXX' // international format, without '+'
+  const code = await client.requestPairingCode(phoneNumber)
+  // custom pairing code (8 characters):
+  // const code = await client.requestPairingCode(phoneNumber, 'YYYYYYYY')
+  console.log('Pairing code:', code)
+}
 ```
 
-Enter the displayed code in WhatsApp under **Linked devices** and **Link with
-phone number**. The pairing node requests WhatsApp's phone notification for
-the code. A custom code can be supplied as the second argument, but it must be
-exactly eight characters:
+## Store
+
+`makeInMemoryStore` creates a local cache for chats, contacts, and messages,
+which Baileys does not persist automatically by default.
 
 ```js
-await sock.requestPairingCode("1234567890", "AB12CD34");
+import makeWASocket, { makeInMemoryStore } from '@qwerty-xcv/baileys'
+import pino from 'pino'
+
+const store = makeInMemoryStore({
+  logger: pino().child({ level: 'silent', stream: 'store' })
+})
+
+const client = makeWASocket({ /* ...other options */ })
+store.bind(client.ev)
+
+client.ev.on('contacts.upsert', () => {
+  console.log('New contact:', Object.values(store.contacts))
+})
 ```
 
-The Dread bot fetches the current Web WhatsApp revision when starting a
-socket, with the bundled revision as a fallback. Auth files are written through
-temporary files and renamed into place so interrupted writes do not leave
-truncated credential JSON.
+Need a persistent store such as Redis? Use `makeCacheManagerStore` — see the [API Reference](docs/API.md#store-libstore).
 
-## Username lookup
+### Saving the Store to a File
 
-Username queries are part of the socket's USync layer. The fork supports both
-lookup directions:
+`makeInMemoryStore` can read from and write to a local JSON file, so it can
+survive restarts without requiring an external database.
 
 ```js
-// Username to WhatsApp JID
-const jid = await sock.getJidForUsername("username");
-// Also accepts "@username". Returns null when no match exists.
+const store = makeInMemoryStore({ /* ... */ })
 
-// Detailed username lookup
-const matches = await sock.onWhatsAppUsername("username");
-// [{ username, jid, exists }]
+// load once on startup, then auto-save every 10 seconds
+const stopAutoSave = store.writeToFileInterval('./store.json')
 
-// JID to username
-const names = await sock.fetchUsername("1234567890@s.whatsapp.net");
-// [{ jid, username }]
+process.on('SIGINT', () => {
+  stopAutoSave()
+  process.exit(0)
+})
 ```
 
-The Dread bot exposes the same lookup through its command router:
+You can also manage it manually with `store.readFromFile(path)` and `store.writeToFile(path)`.
+See the [API Reference](docs/API.md#file-persistence-makeinmemorystore) for more details.
 
-```text
-.getnum username
-.getnum @username
-```
+## Sending Messages
 
-The command replies with the username, a `+number` extracted from the JID, and
-the full JID.
-
-Username-key helpers are also exported:
+### Generic Send / Relay
 
 ```js
-const {
-  isValidUsernameKey,
-  isRepeatedDigitUsernameKey,
-  makeRandomUsernameKey,
-  makeRepeatedDigitUsernameKey,
-} = require("@kentsuki/baileys");
+// relayMessage — sends a raw message object, bypassing the sendMessage pipeline
+await client.relayMessage(jid, { conversation: 'Hello from Baileys' }, {})
+
+// sendMessage — the standard way to send a message
+await client.sendMessage(jid, { text: 'Hello from Baileys' })
 ```
 
-## Dread socket helpers
+### Simple Senders
 
-The default socket includes these helpers:
+All `sendX` helpers below are shortcuts built on top of `sendMessage`.
 
 ```js
-await sock.richMenu(target, content, config);
-await sock.sendjson(target, messageContent, config);
-await sock.pollMenu(target, "Choose", [{ vote: "Option A" }]);
-
-const lid = await sock.getLidForJid(jid);
-const knownLids = await sock.listKnownLids(jid);
-await sock.revealViewOnce(target, quotedMessage);
-await sock.sendDreadText(target, "text");
+await client.sendText(jid, 'Hi!', { contextInfo: { mentionedJid: [jid] } })
+await client.sendImage(jid, { url: './photo.jpg' }, 'image caption')
+await client.sendVideo(jid, { url: './clip.mp4' }, 'video caption')
+await client.sendAudio(jid, { url: './clip.mp3' })
+await client.sendLocation(jid, 'Location name', -6.2, 106.8, 'https://maps.example', '1234567890')
+await client.sendPoll(jid, 'Pick one', ['Option 1', 'Option 2', 'Option 3'], /* multiSelect */ true)
+await client.sendQuiz(jid, 'Correct answer?', ['1', '2', '3'], /* correctIndex */ '2')
 ```
 
-Rich menus use the public API below. The fork wraps the rich response in the
-WhatsApp-compatible forwarded-message shape and applies the required context
-flags before relay:
+### Special Message Types
+
+These are handled internally by the `Socket/luxu.js` helper and are invoked automatically
+by `sendMessage` or `relayMessage` whenever the payload contains one of the fields below.
 
 ```js
-await sock.richMenu("1234567890@s.whatsapp.net", {
-  header: {
-    disclaimer: true,
-    disclaimerText: "Dread Unit",
-    title: "Main menu",
-  },
-  body: {
-    carousel: true,
-    cards: [
-      { title: "Core", buttons: ["id", "getnum"] },
-    ],
-  },
-});
+// Product message (catalog)
+await client.relayMessage(jid, {
+  productMessage: {
+    title: 'Product Name',
+    description: 'Product description',
+    thumbnail: { url: './product.jpg' },
+    productId: 'PRODUCT_ID',
+    retailerId: 'RETAILER_ID',
+    url: 'https://store.example/product',
+    body: 'Body text',
+    footer: 'Footer text',
+    priceAmount1000: 72502, // price x 1000
+    currencyCode: 'IDR'
+  }
+}, {})
+
+// Order message
+await client.sendMessage(jid, {
+  thumbnail: fs.readFileSync('./thumb.jpg'),
+  message: 'Order details',
+  orderTitle: 'Store Name',
+  totalAmount1000: 72502,
+  totalCurrencyCode: 'IDR'
+}, { quoted: m })
+
+// Poll result snapshot (usually from a newsletter)
+await client.sendMessage(jid, {
+  pollResultMessage: {
+    name: 'Poll Title',
+    options: [{ optionName: 'Option 1' }, { optionName: 'Option 2' }],
+    newsletter: { newsletterName: 'Newsletter Name', newsletterJid: '1234567890@newsletter' }
+  }
+})
+
+// Interactive message (button)
+await client.sendMessage(jid, {
+  image: { url: './banner.jpg' },
+  text: 'Message body',
+  title: 'Title',
+  footer: 'Footer',
+  interactiveButtons: [{
+    name: 'cta_url',
+    buttonParamsJson: JSON.stringify({ display_text: 'Visit', url: 'https://example.com' })
+  }]
+})
+
+// Group member label
+await client.sendMessage(jid, {
+  groupLabel: { labelText: 'Admin' }
+})
+
+// Broadcast to specific group members
+await client.sendMessageMembers(jid, { extendedTextMessage: { text: 'Announcement' } }, {})
 ```
 
-## Session rules
+> Fields such as `sender` and `participant: true` in the second argument of
+> `sendMessage` or `relayMessage` are used to provide group-participant context.
+> See the [API Reference](docs/API.md) for details on each socket layer.
 
-- Keep one socket per WhatsApp account.
-- Keep the session directory between restarts.
-- Do not delete session files during normal reconnects.
-- Only incomplete or invalid sessions should be removed by the bot's startup
-  cleanup and disconnect handling.
-- A removed session must be paired again from the bot's pairing flow.
+## Events
 
-## Development checks
+All interactions are exposed through events on `client.ev`:
 
-```text
-node --check lib/Socket/socket.js
-node --check lib/Socket/chats.js
-node --check lib/Utils/use-multi-file-auth-state.js
+```js
+client.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+  console.log('Connection status:', connection)
+})
+
+client.ev.on('messages.upsert', ({ messages, type }) => {
+  for (const m of messages) {
+    console.log('Incoming message:', m.message)
+  }
+})
+
+client.ev.on('creds.update', saveCreds)
 ```
 
-The fork's entry point is `lib/dread-index.js`, and its package name is
-`@kentsuki/baileys`.
+See the full list of available events in `lib/Types/Events.js`.
+
+## Examples
+
+Ready-to-run examples are available in [examples/](examples):
+
+- [examples/qr-login.js](examples/qr-login.js) — QR login with automatic reconnection
+- [examples/pairing-code.js](examples/pairing-code.js) — pairing code login
+- [examples/store-usage.js](examples/store-usage.js) — using the in-memory store
+
+## Known Limitations
+
+- **No `.d.ts` files for `lib/`** — only `WAProto` ships TypeScript definitions. Full autocomplete requires the TypeScript source, which is not included in this build.
+- **Console banner on import** — every time the package is imported, an ASCII art banner and promotional link are printed to stdout. In production or multi-instance setups, this can become noisy.
+- **`optionHash` for per-option image polls** is not implemented — it appears to require further reverse-engineering at the WhatsApp APK level.
+- See the [API Reference](docs/API.md#️-important-notes) for additional technical notes.
+
+## Community Channels
+
+- **Telegram channel**: [D'synC](https://t.me/dasynch)
+- **Telegram group**: [D'synC Discussion](https://t.me/+Jgm1bf5oeoM2Mjdh)
+- **Credit**: [Van Snowi](https://t.me/TheSatanicMirror)
+
+## Contributing
+
+Issues and pull requests are welcome. Before submitting a PR, please run:
+
+```bash
+npm run lint
+npm test
+```
+
+## Contributors
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/Xazepysk">
+        <img src="https://github.com/XazepysK.png" width="80px;" style="border-radius:50%;" alt="Main contributor"/>
+        <br /><sub><b>Xaz zepysK</b></sub>
+      </a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/vansnowi">
+        <img src="https://github.com/vansnowi.png" width="80px;" style="border-radius:50%;" alt="Contributor"/>
+        <br /><sub><b>TsM Snøwi</b></sub>
+      </a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/Xcoursed">
+        <img src="https://github.com/Xcoursed.png" width="80px;" style="border-radius:50%;" alt="Contributor"/>
+        <br /><sub><b>Xcoursed</b></sub>
+      </a>
+    </td>
+  </tr>
+</table>
+
+## License
+
+[MIT](LICENSE)
