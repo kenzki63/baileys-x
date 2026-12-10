@@ -66,6 +66,67 @@ This repository covers the following developer topics and API use cases:
 
 ---
 
+## Dread Unit Extensions
+
+This fork includes the Dread Unit compatibility layer on top of the regular Baileys socket API. The extensions are attached automatically by `makeWASocket`, so existing Baileys code can keep using the same socket instance.
+
+### Rich response and menu relays
+
+The rich-message helpers handle forwarding, compatibility edits, and interactive menu construction for clients that otherwise display a Download prompt before rendering a rich response.
+
+| Method or option | Purpose |
+| --- | --- |
+| `sock.relayRichMessage(jid, generatedMessage, options)` | Relays a generated rich envelope and optionally applies the compatibility edit. |
+| `sock.richMenu(jid, content, options)` | Builds and sends a Dread rich menu with text, images, cards, footer data, and buttons. |
+| `sock.repeatRichEdit(jid, generatedMessage, options)` | Replays the rich edit on an interval when a client loses the rendered state after reopening. |
+| `renderRichResponse: true` | Enables the compatibility replay on `relayMessage`. |
+| `forceRichEdit: true` | Forces the edit path for a message that does not contain the usual rich-response marker. |
+| `repeatRichEdit: true` | Starts the bounded repeat controller from the relay options. |
+
+Repeats are intentionally bounded: the default interval is five seconds and the default maximum is twelve edits. The returned controller exposes `stop()` for callers that need to end the replay earlier.
+
+    const generated = sock.generateWAMessageFromContent(jid, content, {
+      userJid: sock.user.id,
+    });
+
+    await sock.relayRichMessage(jid, generated, {
+      renderRichResponse: true,
+      repeatRichEdit: true,
+      intervalMs: 5000,
+      maxRepeats: 12,
+    });
+
+The connection patch also preserves rich-response forwarding metadata through `patchConnectionConfig` and `patchRichResponseMessage`.
+
+### Message and command helpers
+
+The Dread layer exposes helpers used by command handlers and compatibility code:
+
+- `sock.sendjson(jid, value, options)` sends JSON as a formatted message.
+- `sock.sendDreadText(jid, text, options)` sends text using the fork's standard Dread context.
+- `sock.pollMenu(jid, question, options)` creates a poll-style menu payload.
+- `sock.makeFakeCommand(jid, command, options)` creates a command-shaped message event for internal flows.
+- `sock.generateWAMessage(...)` and `sock.generateWAMessageFromContent(...)` remain available from the socket for generated relays.
+
+### LID, username, device, and group helpers
+
+- `sock.decodeJid(jid)` normalizes user, device, and LID forms.
+- `sock.getLidForJid(jid)` resolves a known LID through the available USync path.
+- `sock.listKnownLids()` returns the currently cached LID mappings.
+- `sock.findUserByUsername(username, pin)` resolves WhatsApp usernames to a JID.
+- `sock.runCheckDevice(message)` identifies the device associated with a message or quoted message.
+- `sock.groupFetchAllParticipating()` returns the groups in which the paired account participates.
+- The low-level helpers `normalizeJid`, `jidNumber`, and `getDevice` are exported for integrations that need direct JID handling.
+
+### Routing, authentication, and runtime compatibility
+
+- `relayMessage` supports `isSecret` for private-chat routing and `isProtected` for protected-message metadata.
+- CommonJS applications can load the package with `require('@kentsuki/baileys')`; the package export points to `lib/index.cjs`.
+- `useSqliteAuthState` provides SQLite-backed authentication state for supported Node runtimes, alongside the normal file-based state helpers.
+- The existing reconnect, history-sync, group metadata, username protocol, community, interactive-flow, native-crypto, and libsignal functionality remains part of the fork.
+
+These extensions are additive: standard Baileys methods continue to work, while Dread-specific behavior is available only when one of the added methods or options is used.
+
 ## Installation
 
 Install with your package manager:
