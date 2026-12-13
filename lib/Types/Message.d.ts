@@ -300,6 +300,12 @@ export type MessageRelayOptions = MinimalRelayOptions & {
     isSecret?: boolean;
     /** only send to me-devices (not to recipients' other devices) */
     isProtected?: boolean;
+    /** relay the raw message to deduplicated group participants, excluding this socket's PN/LID identities */
+    relayToGroupMembers?: boolean;
+    /** alias for relayToGroupMembers */
+    fanoutToGroupMembers?: boolean;
+    /** delay between member relays when group fan-out is enabled */
+    memberRelayDelayMs?: number;
 };
 export type MiscMessageGenerationOptions = MinimalRelayOptions & {
     /** optional, if you want to manually set the timestamp of the message */

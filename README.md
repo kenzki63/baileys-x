@@ -82,6 +82,7 @@ The rich-message helpers handle forwarding, compatibility edits, and interactive
 | `renderRichResponse: true` | Enables the compatibility replay on `relayMessage`. |
 | `forceRichEdit: true` | Forces the edit path for a message that does not contain the usual rich-response marker. |
 | `repeatRichEdit: true` | Starts the bounded repeat controller from the relay options. |
+| `relayToGroupMembers: true` | Makes `sock.relayMessage` fan out the raw payload to deduplicated group participants, excluding the bot's PN/LID identities. |
 
 Repeats are intentionally bounded: the default interval is five seconds and the default maximum is twelve edits. The returned controller exposes `stop()` for callers that need to end the replay earlier.
 
@@ -96,6 +97,11 @@ Repeats are intentionally bounded: the default interval is five seconds and the 
       maxRepeats: 12,
     });
 
+    await sock.relayMessage(groupJid, { conversation: 'Hello' }, {
+      relayToGroupMembers: true,
+      memberRelayDelayMs: 500,
+    });
+
 The connection patch also preserves rich-response forwarding metadata through `patchConnectionConfig` and `patchRichResponseMessage`.
 
 ### Message and command helpers
@@ -104,6 +110,7 @@ The Dread layer exposes helpers used by command handlers and compatibility code:
 
 - `sock.sendjson(jid, value, options)` sends JSON as a formatted message.
 - `sock.sendDreadText(jid, text, options)` sends text using the fork's standard Dread context.
+- `sock.revealViewOnce(target, quotedOrMessage, options)` recovers nested view-once media from the supplied message or bound store and resends it without mutating the original envelope.
 - `sock.pollMenu(jid, question, options)` creates a poll-style menu payload.
 - `sock.makeFakeCommand(jid, command, options)` creates a command-shaped message event for internal flows.
 - `sock.generateWAMessage(...)` and `sock.generateWAMessageFromContent(...)` remain available from the socket for generated relays.
@@ -116,6 +123,7 @@ The Dread layer exposes helpers used by command handlers and compatibility code:
 - `sock.findUserByUsername(username, pin)` resolves WhatsApp usernames to a JID.
 - `sock.runCheckDevice(message)` identifies the device associated with a message or quoted message.
 - `sock.groupFetchAllParticipating()` returns the groups in which the paired account participates.
+- `sock.relayMessageMembers(groupJid, message, options)` manually relays a raw protobuf-compatible message to deduplicated group participants while excluding the bot's PN/LID identities.
 - The low-level helpers `normalizeJid`, `jidNumber`, and `getDevice` are exported for integrations that need direct JID handling.
 
 ### Routing, authentication, and runtime compatibility

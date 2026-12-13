@@ -100,6 +100,23 @@ declare const makeWASocket: (config: UserFacingSocketConfig) => {
         pushName: string;
     }) => Promise<boolean>;
     sendMessageMembers: (groupJid: string, content: import("../index.js").proto.IMessage, opts: any) => Promise<any>;
+    relayMessageMembers: (groupJid: string, message: import("../index.js").proto.IMessage, options?: {
+        delayMs?: number;
+        delay?: number;
+        relayOptions?: import("../index.js").MessageRelayOptions;
+        messageIdFactory?: (jid: string, index: number) => string;
+        logger?: Pick<Console, "warn">;
+    }) => Promise<{
+        groupJid: string;
+        total: number;
+        sent: number;
+        failed: number;
+        results: Array<{ jid: string; ok: true } | { jid: string; ok: false; error: unknown }>;
+    }>;
+    revealViewOnce: (target: string, quotedOrMessage: any, options?: {
+        quoted?: import("../index.js").WAMessage;
+        sendOptions?: import("../index.js").MiscMessageGenerationOptions;
+    }) => Promise<import("../index.js").WAMessage | undefined>;
     sendRichMessage: (jid: string, opts: {
         unifiedResponse?: any;
         submessages?: any[];
