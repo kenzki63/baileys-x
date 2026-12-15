@@ -20,6 +20,13 @@ export declare const REPORT_FLOWS: Readonly<{
     statusPost: "status_post_report";
     mediaViewer: "media_viewer";
 }>;
+/** Build one message evidence node in WhatsApp's captured report-validation shape. */
+export declare const buildReportMessageNode: (message: WAMessage, kind: import('../Types/index.js').WAReportKind) => BinaryNode;
+/** Validate a report IQ result and reduce it to a cheap, Buffer-free acknowledgement. */
+export declare const parseReportAcknowledgement: (result: BinaryNode | undefined, requestId: string, context?: {
+    jid?: string;
+    flow?: string;
+}) => Omit<WAReportResult, 'evidenceCount'>;
 export declare const makeChatsSocket: (config: SocketConfig) => {
     serverProps: {
         /** AB prop 10518: gate tctoken on 1:1 messages. Default true (safe: avoids 463). */

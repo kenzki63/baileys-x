@@ -34,8 +34,10 @@ export type WAReportMessageOptions = WAReportOptions & {
 };
 export type WAReportResult = {
     reported: true;
+    acknowledged: true;
     reportId?: string;
     evidenceCount: number;
+    /** Compact acknowledgement only; request evidence and binary payloads are never retained here. */
     node: BinaryNode;
 };
 export type WAContactMessage = proto.Message.IContactMessage;
